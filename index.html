@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Notre 2048 — Noursine & Wesim</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+
+<style>
+/* ============================================================
+   COULEURS — modifie ici pour changer l'ambiance
+   ============================================================ */
+:root {
+  --bg:          #fdf0f3;          /* fond général rose très pâle */
+  --bg2:         #fce4ec;          /* fond du plateau */
+  --cell-empty:  #f8bbd0;          /* cases vides */
+  --accent:      #e91e63;          /* rose vif (boutons, accents) */
+  --accent-soft: #f48fb1;          /* rose doux */
+  --text-dark:   #3d1a24;          /* texte foncé */
+  --text-mid:    #7b3f52;          /* texte intermédiaire */
+  --white:       #ffffff;
+  --radius-card: 18px;
+  --radius-tile: 12px;
+  --gap:         10px;
+  --cell:        100px;            /* taille d'une case */
+}
+
+/* ============================================================
+   BASE
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text-dark);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 16px 40px;
+  overflow-x: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ============================================================
+   EN-TÊTE
+   ============================================================ */
+.header {
+  text-align: center;
+  margin-bottom: 20px;
+  animation: fadeDown 0.7s ease;
+}
+
+/* ── TITRE ── modifie le texte dans le HTML plus bas */
+.title {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(2rem, 8vw, 3rem);
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: -1px;
+  line-height: 1.1;
+}
+
+/* ── SOUS-TITRE ── modifie le texte dans le HTML plus bas */
+.subtitle {
+  font-size: 0.85rem;
+  color: var(--text-mid);
+  margin-top: 4px;
+  font-style: italic;
+  font-family: 'Playfair Display', serif;
+}
+
+/* ============================================================
+   BARRE SCORE + BOUTON
+   ============================================================ */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 460px;
+  margin-bottom: 14px;
+}
+
+.scores { display: flex; gap: 10px; }
+
+.score-box {
+  background: var(--white);
+  border-radius: 12px;
+  padding: 8px 18px;
+  text-align: center;
+  min-width: 80px;
+  box-shadow: 0 2px 12px rgba(233,30,99,0.1);
+}
+.score-label {
+  display: block;
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-mid);
+  margin-bottom: 2px;
+}
+.score-value {
+  display: block;
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+/* ── BOUTON RECOMMENCER ── */
+.btn-main {
+  background: var(--accent);
+  color: var(--white);
+  border: none;
+  border-radius: 12px;
+  padding: 10px 20px;
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 500;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: transform 0.12s, background 0.15s;
+  box-shadow: 0 4px 14px rgba(233,30,99,0.3);
+}
+.btn-main:hover  { background: #c2185b; transform: translateY(-1px); }
+.btn-main:active { transform: scale(0.96); }
+
+/* ============================================================
+   PLATEAU
+   ============================================================ */
+.board-wrap {
+  position: relative;
+  background: var(--bg2);
+  border-radius: var(--radius-card);
+  padding: var(--gap);
+  box-shadow: 0 8px 32px rgba(233,30,99,0.15);
+  touch-action: none;
+}
+
+/* Grille de fond (cases grises vides) */
+.board-bg {
+  display: grid;
+  grid-template-columns: repeat(4, var(--cell));
+  grid-template-rows: repeat(4, var(--cell));
+  gap: var(--gap);
+}
+.cell-bg {
+  width: var(--cell);
+  height: var(--cell);
+  background: var(--cell-empty);
+  border-radius: var(--radius-tile);
+}
+
+/* Couche des tuiles par-dessus */
+.board-tiles {
+  position: absolute;
+  top: var(--gap);
+  left: var(--gap);
+  display: grid;
+  grid-template-columns: repeat(4, var(--cell));
+  grid-template-rows: repeat(4, var(--cell));
+  gap: var(--gap);
+  pointer-events: none; /* mis à 'auto' par JS en mode admin */
+}
+
+/* ============================================================
+   TUILES — couleurs et textes
+   ============================================================ */
+.tile {
+  width: var(--cell);
+  height: var(--cell);
+  border-radius: var(--radius-tile);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6px;
+  font-weight: 700;
+  line-height: 1.2;
+  animation: popIn 0.15s ease;
+  transition: background 0.1s;
+}
+.tile.merged { animation: mergeAnim 0.18s ease; }
+
+@keyframes popIn {
+  0%   { transform: scale(0.4); opacity: 0; }
+  70%  { transform: scale(1.1); }
+  100% { transform: scale(1);   opacity: 1; }
+}
+@keyframes mergeAnim {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+/* ── COULEURS DES TUILES ── modifie ici */
+/*          bg              text          */
+.t-2    { background: #fce4ec; color: #c2185b; font-size: 1.8rem; }
+.t-4    { background: #f8bbd0; color: #ad1457; font-size: 1.1rem; }
+.t-8    { background: #f48fb1; color: #880e4f; font-size: 0.85rem; }
+.t-16   { background: #f06292; color: #fff;    font-size: 0.82rem; }
+.t-32   { background: #ec407a; color: #fff;    font-size: 0.88rem; }
+.t-64   { background: #e91e63; color: #fff;    font-size: 0.72rem; }
+.t-128  { background: #c2185b; color: #fff;    font-size: 0.62rem; }
+.t-256  { background: #ad1457; color: #fce4ec; font-size: 0.62rem; }
+.t-512  { background: #880e4f; color: #fce4ec; font-size: 0.7rem; }
+.t-1024 { background: linear-gradient(135deg,#e91e63,#ff6f91); color: #fff; font-size: 1rem; }
+
+/* ============================================================
+   POPUP GÉNÉRIQUE (victoire & défaite)
+   ============================================================ */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(61,26,36,0.75);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s;
+  padding: 20px;
+}
+.overlay.show {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.popup {
+  background: var(--white);
+  border-radius: 24px;
+  padding: 32px 28px;
+  max-width: 360px;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(233,30,99,0.25);
+  transform: scale(0.9);
+  transition: transform 0.4s cubic-bezier(.34,1.56,.64,1);
+}
+.overlay.show .popup { transform: scale(1); }
+
+/* Photo dans la popup */
+/* ── PHOTO ── les chemins sont dans le HTML plus bas */
+.popup-photo {
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 16px;
+  margin-bottom: 18px;
+  display: block;
+}
+
+.popup-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.5rem;
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+
+.popup-msg {
+  font-size: 0.92rem;
+  color: var(--text-mid);
+  line-height: 1.7;
+  white-space: pre-line;
+  margin-bottom: 22px;
+}
+
+/* ============================================================
+   PLUIE DE CŒURS
+   ============================================================ */
+#hearts-rain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 200;
+  overflow: hidden;
+}
+.heart-particle {
+  position: absolute;
+  top: -40px;
+  font-size: 1.4rem;
+  animation: fallHeart linear forwards;
+  opacity: 0.9;
+}
+@keyframes fallHeart {
+  0%   { transform: translateY(0) rotate(0deg);   opacity: 0.9; }
+  100% { transform: translateY(110vh) rotate(30deg); opacity: 0; }
+}
+
+/* ============================================================
+   ANIMATIONS GÉNÉRALES
+   ============================================================ */
+@keyframes fadeDown {
+  from { opacity: 0; transform: translateY(-14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ============================================================
+   CHAMP SECRET + MODE ADMIN
+   ============================================================ */
+.secret-zone {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Champ discret "code secret" */
+.secret-input {
+  background: rgba(233,30,99,0.06);
+  border: 1px solid rgba(233,30,99,0.15);
+  border-radius: 20px;
+  padding: 6px 16px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.75rem;
+  color: var(--text-mid);
+  text-align: center;
+  width: 140px;
+  outline: none;
+  transition: border-color 0.2s, background 0.2s;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.secret-input::placeholder { color: rgba(123,63,82,0.4); }
+.secret-input:focus {
+  border-color: rgba(233,30,99,0.35);
+  background: rgba(233,30,99,0.09);
+}
+
+/* Badge "Admin mode" — masqué par défaut */
+.admin-badge {
+  display: none;
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: #c2185b;
+  background: rgba(233,30,99,0.1);
+  border-radius: 10px;
+  padding: 3px 10px;
+  text-transform: uppercase;
+}
+.admin-badge.visible { display: block; }
+
+/* Notification flash */
+.admin-notif {
+  position: fixed;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: #3d1a24;
+  color: #fff;
+  font-size: 0.8rem;
+  padding: 8px 20px;
+  border-radius: 20px;
+  opacity: 0;
+  transition: opacity 0.3s, transform 0.3s;
+  pointer-events: none;
+  z-index: 300;
+  white-space: nowrap;
+}
+.admin-notif.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Curseur "delete" quand mode admin actif + survol tuile */
+body.admin-mode .board-tiles { pointer-events: auto !important; cursor: not-allowed; }
+body.admin-mode .tile:hover  { outline: 2px solid #e91e63; opacity: 0.7; cursor: pointer; }
+
+/* ============================================================
+   RESPONSIVE MOBILE
+   ============================================================ */
+@media (max-width: 480px) {
+  :root {
+    --cell: 72px;
+    --gap:  7px;
+  }
+  .tile { font-size: 0.78rem !important; }
+  .t-2  { font-size: 1.4rem !important; }
+  .t-4  { font-size: 0.95rem !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════
+     PLUIE DE CŒURS (easter egg + victoire)
+════════════════════════════════════════════ -->
+<div id="hearts-rain"></div>
+
+<!-- ════════════════════════════════════════════
+     EN-TÊTE
+     ── Pour changer le titre/sous-titre, modifie les textes ci-dessous ──
+════════════════════════════════════════════ -->
+<header class="header">
+  <h1 class="title">Notre 2048 💕</h1>
+  <p class="subtitle">Noursine &amp; Wesim</p>
+</header>
+
+<!-- ════════════════════════════════════════════
+     BARRE SCORE
+════════════════════════════════════════════ -->
+<div class="top-bar">
+  <div class="scores">
+    <div class="score-box">
+      <span class="score-label">Score</span>
+      <span class="score-value" id="score">0</span>
+    </div>
+    <div class="score-box">
+      <span class="score-label">Meilleur</span>
+      <span class="score-value" id="best">0</span>
+    </div>
+  </div>
+  <button class="btn-main" onclick="newGame()">↺ Recommencer</button>
+</div>
+
+<!-- ════════════════════════════════════════════
+     PLATEAU DE JEU
+════════════════════════════════════════════ -->
+<div class="board-wrap" id="board-wrap">
+  <div class="board-bg"   id="board-bg"></div>
+  <div class="board-tiles" id="board-tiles"></div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     POPUP VICTOIRE
+     ── Pour changer la photo de victoire, modifie src="images/photo-win.jpg" ──
+     ── Pour changer le message, modifie le texte dans .popup-msg ──
+════════════════════════════════════════════ -->
+<div class="overlay" id="overlay-win">
+  <div class="popup">
+    <!-- ── PHOTO VICTOIRE ── remplace le chemin ci-dessous -->
+    <img class="popup-photo"
+         src="images/photo-win.jpg"
+         alt="Notre photo"
+         onerror="this.style.display='none'" />
+
+    <div class="popup-title">07/11 ✨</div>
+
+    <!-- ── MESSAGE VICTOIRE ── modifie le texte ici -->
+    <p class="popup-msg">Noursine,
+je t'aime, tu es ma N ❤️</p>
+
+    <button class="btn-main" onclick="newGame(); closeOverlay('overlay-win')">
+      ↺ Rejouer
+    </button>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     POPUP DÉFAITE
+     ── Pour changer la photo de défaite, modifie src="images/photo-lose.jpg" ──
+     ── Pour changer le message, modifie le texte dans .popup-msg ──
+════════════════════════════════════════════ -->
+<div class="overlay" id="overlay-lose">
+  <div class="popup">
+    <!-- ── PHOTO DÉFAITE ── remplace le chemin ci-dessous -->
+    <img class="popup-photo"
+         src="images/photo-lose.jpg"
+         alt="Notre photo"
+         onerror="this.style.display='none'" />
+
+    <div class="popup-title">Pas grave 💕</div>
+
+    <!-- ── MESSAGE DÉFAITE ── modifie le texte ici -->
+    <p class="popup-msg">Essaie encore mon cœur ❤️</p>
+
+    <button class="btn-main" onclick="newGame(); closeOverlay('overlay-lose')">
+      ↺ Réessayer
+    </button>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     CHAMP SECRET + INDICATEUR ADMIN
+     ── Le code secret est : RAMSES (tout en majuscules) ──
+════════════════════════════════════════════ -->
+<div class="secret-zone">
+  <input
+    class="secret-input"
+    id="secret-input"
+    type="text"
+    placeholder="code secret"
+    autocomplete="off"
+    spellcheck="false"
+  />
+  <span class="admin-badge" id="admin-badge">⚙ Admin mode</span>
+</div>
+
+<!-- Notification flash -->
+<div class="admin-notif" id="admin-notif"></div>
+
+<script>
+/* ================================================================
+   CONFIGURATION RAPIDE
+   ── Modifie ici les textes des tuiles ──
+================================================================ */
+const TILE_LABELS = {
+  2:    { text: "❤️",                size: "1.8rem"  },
+  4:    { text: "Nous",              size: "1.1rem"  },
+  8:    { text: "Noursine",          size: "0.82rem" },
+  16:   { text: "Wesim",             size: "0.9rem"  },
+  32:   { text: "31/10",             size: "0.95rem" },
+  64:   { text: "Notre\nrencontre",  size: "0.72rem" },
+  128:  { text: "28/08\n2000",       size: "0.68rem" },
+  256:  { text: "07/10\n2000",       size: "0.68rem" },
+  512:  { text: "Encore\nun petit\npas", size: "0.62rem" },
+  1024: { text: "07/11",             size: "1.1rem"  },
+};
+
+/* ── TUILE VICTOIRE ── change la valeur interne ici si besoin */
+const WIN_TILE = 1024;
+
+/* ================================================================
+   MODE ADMIN
+================================================================ */
+let adminMode = false;
+
+/* ── Affiche une notification flash ── */
+function adminNotif(msg) {
+  const n = document.getElementById('admin-notif');
+  n.textContent = msg;
+  n.classList.add('show');
+  setTimeout(() => n.classList.remove('show'), 2200);
+}
+
+/* ── Active / désactive le mode admin ── */
+function setAdmin(on) {
+  adminMode = on;
+  document.body.classList.toggle('admin-mode', on);
+  document.getElementById('admin-badge').classList.toggle('visible', on);
+  if (on) adminNotif('⚙ Mode admin activé');
+}
+
+/* ── Champ secret : écoute la saisie ── */
+document.getElementById('secret-input').addEventListener('keydown', e => {
+  /* Empêche les flèches de bouger les tuiles quand on tape dans le champ */
+  e.stopPropagation();
+});
+document.getElementById('secret-input').addEventListener('input', function () {
+  /* ── CODE SECRET ── change "RAMSES" ici si tu veux un autre mot ── */
+  if (this.value.trim().toUpperCase() === 'RAMSES') {
+    setAdmin(true);
+    this.value = '';
+  }
+});
+
+/* ================================================================
+   LOGIQUE DU JEU (ne pas modifier sauf si tu sais ce que tu fais)
+================================================================ */
+const SIZE = 4;
+let board, score, best, gameOver;
+
+/* ── Initialise une nouvelle partie ── */
+function newGame() {
+  board    = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+  score    = 0;
+  gameOver = false;
+  addTile();
+  addTile();
+  updateScore();
+  render();
+}
+
+/* ── Ajoute une tuile aléatoire (2 ou 4) dans une case vide ── */
+function addTile() {
+  const empty = [];
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (!board[r][c]) empty.push([r, c]);
+  if (!empty.length) return false;
+  const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+  board[r][c]  = Math.random() < 0.9 ? 2 : 4;
+  return true;
+}
+
+/* ── Met à jour l'affichage du score ── */
+function updateScore() {
+  document.getElementById('score').textContent = score;
+  const saved = parseInt(localStorage.getItem('2048best_nw')) || 0;
+  best = Math.max(score, saved);
+  localStorage.setItem('2048best_nw', best);
+  document.getElementById('best').textContent = best;
+}
+
+/* ── Rendu de la grille ── */
+function render(mergedCells = []) {
+  const layer = document.getElementById('board-tiles');
+  layer.innerHTML = '';
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      const v = board[r][c];
+      if (!v) continue;
+      const tile = document.createElement('div');
+      const lbl  = TILE_LABELS[v];
+      const isMerged = mergedCells.some(([mr, mc]) => mr === r && mc === c);
+      tile.className = `tile t-${Math.min(v, 1024)}${isMerged ? ' merged' : ''}`;
+      tile.style.gridRow    = r + 1;
+      tile.style.gridColumn = c + 1;
+      if (lbl) {
+        tile.style.fontSize   = lbl.size;
+        tile.style.whiteSpace = 'pre-line';
+        tile.textContent      = lbl.text;
+      } else {
+        tile.textContent = v;
+      }
+      /* ── MODE ADMIN : clic sur tuile = suppression ── */
+      tile.addEventListener('click', () => {
+        if (!adminMode) return;
+        board[r][c] = 0;
+        render();
+        adminNotif('🗑 Tuile supprimée');
+      });
+      layer.appendChild(tile);
+    }
+  }
+}
+
+/* ── Glisse + fusionne une rangée vers la gauche ── */
+function slideRow(row) {
+  let arr = row.filter(x => x), scoreAdd = 0, mergedIdx = [];
+  for (let i = 0; i < arr.length - 1; i++) {
+    if (arr[i] === arr[i + 1]) {
+      arr[i] *= 2;
+      scoreAdd += arr[i];
+      mergedIdx.push(i);
+      arr.splice(i + 1, 1);
+    }
+  }
+  while (arr.length < SIZE) arr.push(0);
+  return { arr, scoreAdd, mergedIdx };
+}
+
+/* ── Exécute un mouvement dans une direction ── */
+function move(dir) {
+  if (gameOver) return;
+  const prev       = board.map(r => [...r]);
+  const mergedCells = [];
+
+  if (dir === 'left' || dir === 'right') {
+    for (let r = 0; r < SIZE; r++) {
+      let row = dir === 'right' ? [...board[r]].reverse() : [...board[r]];
+      const { arr, scoreAdd, mergedIdx } = slideRow(row);
+      if (dir === 'right') arr.reverse();
+      mergedIdx.forEach(mi => {
+        const col = dir === 'right' ? SIZE - 1 - mi : mi;
+        mergedCells.push([r, col]);
+      });
+      score += scoreAdd;
+      board[r] = arr;
+    }
+  } else {
+    for (let c = 0; c < SIZE; c++) {
+      let col = Array.from({ length: SIZE }, (_, r) => board[r][c]);
+      if (dir === 'down') col.reverse();
+      const { arr, scoreAdd, mergedIdx } = slideRow(col);
+      if (dir === 'down') arr.reverse();
+      mergedIdx.forEach(mi => {
+        const row = dir === 'down' ? SIZE - 1 - mi : mi;
+        mergedCells.push([row, c]);
+      });
+      score += scoreAdd;
+      for (let r = 0; r < SIZE; r++) board[r][c] = arr[r];
+    }
+  }
+
+  /* Vérifie si la grille a bougé */
+  let changed = false;
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (board[r][c] !== prev[r][c]) changed = true;
+
+  if (!changed) return;
+
+  addTile();
+  updateScore();
+  render(mergedCells);
+
+  /* ── VICTOIRE ── */
+  if (board.flat().includes(WIN_TILE)) {
+    gameOver = true;
+    triggerHearts(80);
+    setTimeout(() => showOverlay('overlay-win'), 600);
+    return;
+  }
+
+  /* ── DÉFAITE ── */
+  if (!canMove()) {
+    gameOver = true;
+    setTimeout(() => showOverlay('overlay-lose'), 300);
+  }
+}
+
+/* ── Vérifie si un mouvement est encore possible ── */
+function canMove() {
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++) {
+      if (!board[r][c]) return true;
+      if (c < SIZE - 1 && board[r][c] === board[r][c + 1]) return true;
+      if (r < SIZE - 1 && board[r][c] === board[r + 1][c]) return true;
+    }
+  return false;
+}
+
+/* ── Affiche une popup ── */
+function showOverlay(id) {
+  document.getElementById(id).classList.add('show');
+}
+
+/* ── Ferme une popup ── */
+function closeOverlay(id) {
+  document.getElementById(id).classList.remove('show');
+}
+
+/* ================================================================
+   CŒURS ANIMÉS
+================================================================ */
+function triggerHearts(count = 40) {
+  const rain = document.getElementById('hearts-rain');
+  rain.innerHTML = '';
+  for (let i = 0; i < count; i++) {
+    const h = document.createElement('div');
+    h.className     = 'heart-particle';
+    h.textContent   = ['❤️', '🩷', '💕', '💗'][Math.floor(Math.random() * 4)];
+    h.style.left     = Math.random() * 100 + 'vw';
+    h.style.fontSize = (0.8 + Math.random() * 1.2) + 'rem';
+    h.style.animationDuration  = (2 + Math.random() * 2.5) + 's';
+    h.style.animationDelay     = (Math.random() * 1.5) + 's';
+    rain.appendChild(h);
+  }
+  setTimeout(() => { rain.innerHTML = ''; }, 5000);
+}
+
+/* ================================================================
+   EASTER EGG — tape N O U R au clavier pour des cœurs
+================================================================ */
+let easterBuffer = '';
+document.addEventListener('keydown', e => {
+  const map = {
+    ArrowLeft: 'left', ArrowRight: 'right',
+    ArrowUp:   'up',   ArrowDown:  'down'
+  };
+  if (map[e.key]) { e.preventDefault(); move(map[e.key]); return; }
+
+  /* ── MODE ADMIN : raccourcis clavier ── */
+  if (adminMode) {
+    /* t = ajouter une tuile */
+    if (e.key === 't' || e.key === 'T') {
+      const added = addTile();
+      if (added) { render(); adminNotif('➕ Tuile ajoutée'); }
+      else         adminNotif('⚠ Aucune case vide');
+      return;
+    }
+    /* v = forcer la victoire */
+    if (e.key === 'v' || e.key === 'V') {
+      /* Place une tuile 1024 dans la première case vide */
+      let placed = false;
+      for (let r = 0; r < SIZE && !placed; r++)
+        for (let c = 0; c < SIZE && !placed; c++)
+          if (!board[r][c]) { board[r][c] = WIN_TILE; placed = true; }
+      if (!placed) board[0][0] = WIN_TILE; /* force même si plein */
+      render();
+      gameOver = true;
+      triggerHearts(80);
+      adminNotif('🏆 Victoire forcée !');
+      setTimeout(() => showOverlay('overlay-win'), 700);
+      return;
+    }
+  }
+
+  /* Easter egg */
+  easterBuffer = (easterBuffer + e.key.toUpperCase()).slice(-4);
+  if (easterBuffer === 'NOUR') {
+    triggerHearts(60);
+    easterBuffer = '';
+  }
+});
+
+/* ================================================================
+   SWIPE TACTILE
+================================================================ */
+let touchX, touchY;
+const bw = document.getElementById('board-wrap');
+bw.addEventListener('touchstart', e => {
+  touchX = e.touches[0].clientX;
+  touchY = e.touches[0].clientY;
+}, { passive: true });
+bw.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchX;
+  const dy = e.changedTouches[0].clientY - touchY;
+  if (Math.abs(dx) < 20 && Math.abs(dy) < 20) return;
+  if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
+  else                              move(dy > 0 ? 'down'  : 'up');
+}, { passive: true });
+
+/* ================================================================
+   CONSTRUCTION DE LA GRILLE DE FOND
+================================================================ */
+const bg = document.getElementById('board-bg');
+for (let i = 0; i < SIZE * SIZE; i++) {
+  const d = document.createElement('div');
+  d.className = 'cell-bg';
+  bg.appendChild(d);
+}
+
+/* ================================================================
+   CHARGEMENT DU MEILLEUR SCORE ET DÉMARRAGE
+================================================================ */
+best = parseInt(localStorage.getItem('2048best_nw')) || 0;
+document.getElementById('best').textContent = best;
+newGame();
+</script>
+</body>
+</html>
